@@ -153,12 +153,15 @@ body {
   display: inline-flex; align-items: center; gap: 6px;
 }
 .subpage-title { font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; gap: 7px; color: var(--accent-blue); }
+
+/* Withdrawal ticker (100+ entries, fast seamless loop) */
 .ticker { overflow: hidden; white-space: nowrap; padding: 11px 0; border-radius: 14px; background: var(--surface-bg); border: 1px solid var(--card-border); font-size: 13px; font-weight: 600; }
-.ticker-track { display: inline-flex; align-items: center; gap: 36px; padding-left: 16px; animation: tickerSlide 28s linear infinite; will-change: transform; }
+.ticker-track { display: inline-flex; align-items: center; gap: 22px; white-space: nowrap; padding-left: 14px; animation: tickerScroll 24s linear infinite; will-change: transform; }
 .ticker-item { display: inline-flex; align-items: center; gap: 6px; }
 .ticker:hover .ticker-track { animation-play-state: paused; }
 .ticker .amt { color: var(--accent); font-weight: 800; }
-@keyframes tickerSlide { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+@keyframes tickerScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+
 .filter-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 5px; border-radius: 14px; background: var(--surface-bg); border: 1px solid var(--card-border); }
 .tier-btn { border: 0; border-radius: 10px; padding: 9px 8px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .tier-btn.is-active { background: var(--accent-grad); color: #ffffff; }
@@ -174,28 +177,48 @@ body {
 .live-sub-row { display: flex; align-items: center; gap: 8px; }
 .live-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); flex: 0 0 8px; }
 .bolt-badge { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--tag-bg); border: 1px solid var(--tag-border); color: var(--accent-blue); flex: 0 0 42px; }
+
+/* Orders list & card animations */
 .orders-list { display: grid; gap: 11px; overflow: hidden; padding: 2px; }
 .order-card {
   position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 16px; border-radius: 16px; background: var(--surface-bg); border: 1px solid var(--card-border);
-  opacity: 1; transform: translate3d(0, 0, 0); max-height: 160px; overflow: hidden; will-change: transform, opacity;
+  opacity: 1; transform: translate3d(0, 0, 0) scale(1); max-height: 160px; overflow: hidden; will-change: transform, opacity;
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, border-color 0.25s ease;
 }
-.order-card.is-sold-line { border: 1.5px solid #b91c1c; }
-.order-card.is-wiggle { animation: cardGentleWiggle 3.4s ease-in-out infinite; animation-delay: var(--wiggle-delay, 0s); }
+.order-card.is-sold-line {
+  border: 1.5px solid #b91c1c;
+  animation: soldPulse 0.65s ease forwards;
+}
+@keyframes soldPulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(0.985); }
+  100% { transform: scale(1); }
+}
+.order-card.is-wiggle {
+  animation: cardGentleWiggle 3.4s ease-in-out var(--wiggle-delay, 0s) infinite;
+}
 @keyframes cardGentleWiggle {
   0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
   25% { transform: translate3d(-1.5px, -0.8px, 0) rotate(-0.25deg); }
   50% { transform: translate3d(1.5px, 0.4px, 0) rotate(0.25deg); }
   75% { transform: translate3d(-0.8px, 0.5px, 0) rotate(-0.15deg); }
 }
-.order-card.is-slide-in { animation: orderSlideIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both, cardGentleWiggle 3.4s ease-in-out 0.7s infinite; }
-@keyframes orderSlideIn { 0% { opacity: 0; transform: translate3d(105%, 0, 0); } 100% { opacity: 1; transform: translate3d(0, 0, 0); } }
-.order-card.is-slide-out { border: 1.5px solid #b91c1c; animation: orderSlideOut 0.6s cubic-bezier(0.4, 0, 0.9, 0.3) forwards; pointer-events: none; }
-@keyframes orderSlideOut {
-  0% { opacity: 1; transform: translate3d(0, 0, 0); max-height: 160px; padding-top: 16px; padding-bottom: 16px; }
-  70% { opacity: 0; transform: translate3d(-108%, 0, 0); }
-  100% { opacity: 0; transform: translate3d(-108%, 0, 0); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: -11px; }
+.order-card.is-slide-in {
+  animation: cardEnterDiag 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+@keyframes cardEnterDiag {
+  0% { opacity: 0; transform: translate3d(-14%, -18%, 0) scale(0.97); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.order-card.is-slide-out {
+  border: 1.5px solid #b91c1c;
+  opacity: 0;
+  transform: translate3d(28%, -26%, 0) scale(0.96);
+  transition: transform 0.32s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.25s ease;
+  pointer-events: none;
+}
+
 .order-amount { font-size: 24px; font-weight: 900; margin: 0 0 6px; letter-spacing: -0.02em; }
 .bonus-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--banner-bg); border: 1px solid var(--banner-border); color: var(--accent); font-size: 12px; font-weight: 700; margin-bottom: 8px; }
 .order-source { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -267,7 +290,7 @@ body {
 .hint-line { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; align-items: center; gap: 6px; }
 .info-box { display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px; border-radius: 14px; background: var(--info-bg); border: 1px solid var(--info-border); color: var(--info-text); font-size: 12.5px; line-height: 1.45; }
 
-/* Payment Modal: Always high-contrast, zero backdrop-filter/blur leak across ALL amounts */
+/* Payment Modal */
 .payment-modal[hidden] { display: none; }
 .payment-modal {
   position: fixed; inset: 0; z-index: 70;
@@ -320,7 +343,7 @@ body {
 .pay-secured { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin: 4px auto 0; font-size: 12.5px; font-weight: 600; color: #475569; }
 .pay-secured-shield { width: 18px; height: 18px; border-radius: 5px; background: #ecfdf5; color: #047857; display: inline-grid; place-items: center; }
 
-/* CSR / Support Modal: Isolated & opaque so Profile never bleeds through */
+/* CSR / Support Modal */
 .support-modal[hidden] { display: none !important; }
 .support-modal:not([hidden]) {
   position: fixed; inset: 0; z-index: 120;
@@ -399,7 +422,7 @@ body {
 .tg-popup-join-btn { width: 100%; height: 48px; border-radius: 14px; background: linear-gradient(135deg, #229ed9 0%, #0088cc 100%); border: 1px solid rgba(255, 255, 255, 0.45); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 10px 24px rgba(0, 136, 204, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 .tg-popup-later-btn { width: 100%; margin-top: 10px; padding: 10px; border-radius: 12px; border: 1px solid rgba(15, 23, 42, 0.08); background: rgba(255, 255, 255, 0.48); color: #334155; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 
-/* Full Liquid Glass Theme — High-End Refraction */
+/* Full Liquid Glass Theme */
 html[data-theme="glass"] body {
   position: relative;
   background:
@@ -466,12 +489,8 @@ html[data-theme="glass"] .chat-composer {
   border-color: rgba(255, 255, 255, 0.86);
   box-shadow: 0 10px 30px rgba(15, 41, 66, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
-html[data-theme="glass"] .support-modal:not([hidden]) {
-  background: linear-gradient(160deg, #dbeafe 0%, #e8f1ff 55%, #ede9fe 100%);
-}
-html[data-theme="glass"] .support-chat-body {
-  background: transparent;
-}
+html[data-theme="glass"] .support-modal:not([hidden]) { background: linear-gradient(160deg, #dbeafe 0%, #e8f1ff 55%, #ede9fe 100%); }
+html[data-theme="glass"] .support-chat-body { background: transparent; }
 html[data-theme="glass"] .order-card,
 html[data-theme="glass"] .history-card,
 html[data-theme="glass"] .guide-card,
@@ -516,10 +535,7 @@ html[data-theme="glass"] .live-banner::before {
 html[data-theme="glass"] .order-card > *,
 html[data-theme="glass"] .auth-card > *,
 html[data-theme="glass"] .profile-hero > *,
-html[data-theme="glass"] .live-banner > * {
-  position: relative;
-  z-index: 1;
-}
+html[data-theme="glass"] .live-banner > * { position: relative; z-index: 1; }
 html[data-theme="glass"] .input-group,
 html[data-theme="glass"] .phone-chip,
 html[data-theme="glass"] .task-id,
@@ -684,7 +700,12 @@ html[data-theme="dark"] .chat-bubble {
   .dash-tab.is-sliding-in-right,
   html[data-theme="glass"] body::before,
   html[data-theme="glass"] body::after,
-  .ticker-track {
+  .ticker-track,
+  .order-card,
+  .order-card.is-wiggle,
+  .order-card.is-slide-in,
+  .order-card.is-slide-out,
+  .order-card.is-sold-line {
     animation: none !important;
     transition: none !important;
   }
