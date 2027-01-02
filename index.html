@@ -122,8 +122,8 @@
             </div>
             <div class="filter-bar" role="tablist" aria-label="Price range">
               <button type="button" class="tier-btn is-active" data-price-tier="all">All</button>
-              <button type="button" class="tier-btn" data-price-tier="low">Low ₹100–₹500</button>
-              <button type="button" class="tier-btn" data-price-tier="high">High ₹550–₹1,000</button>
+              <button type="button" class="tier-btn" data-price-tier="low">Low ₹100–₹5,000</button>
+              <button type="button" class="tier-btn" data-price-tier="high">High ₹5,001–₹10,000</button>
             </div>
             <div class="sort-bar">
               <span class="sort-label">SORT BY PRICE</span>
@@ -211,7 +211,7 @@
             </div>
             <div><h2 style="margin:0 0 4px;">Withdraw Funds</h2><p class="menu-sub" style="margin:0;">Saved bank/UPI details auto-fill. Only 500, 600, 700... allowed.</p></div>
             <div class="balance-banner"><div class="section-eyebrow">AVAILABLE BALANCE</div><div class="amt" id="withdrawBalanceAmt">₹0.00</div><div class="menu-sub">Funds will be deducted immediately upon request.</div></div>
-            <div class="alert-danger" id="withdrawAlert"><svg class="ico"><use href="#ic-alert"/></svg><span>Minimum ₹500 balance (in multiples of 100, e.g., 500, 600, 700...) is required to request a withdrawal.</span></div>
+            <div class="alert-danger" id="withdrawAlert" hidden><svg class="ico"><use href="#ic-alert"/></svg><span>Minimum ₹500 balance (in multiples of 100, e.g., 500, 600, 700...) is required to request a withdrawal.</span></div>
             <div class="method-tabs" role="tablist" aria-label="Withdrawal method">
               <button type="button" class="method-btn is-active" data-method="bank" aria-selected="true"><svg class="ico-sm"><use href="#ic-bank"/></svg> Bank Transfer</button>
               <button type="button" class="method-btn" data-method="upi" aria-selected="false"><svg class="ico-sm"><use href="#ic-phone"/></svg> UPI</button>
@@ -299,10 +299,6 @@
         </div>
         <div class="pay-utr-head">
           <span class="pay-utr-label">Paid? Submit UTR</span>
-          <div class="pay-utr-apps">
-            <a id="payPhonePeBtn" class="pay-app-chip is-phonepe" href="#" rel="noopener noreferrer">PhonePe</a>
-            <a id="payPaytmBtn" class="pay-app-chip is-paytm" href="#" rel="noopener noreferrer">Paytm</a>
-          </div>
         </div>
         <form id="payUtrForm" style="display:grid;gap:10px;">
           <div class="pay-utr-input-wrap">
