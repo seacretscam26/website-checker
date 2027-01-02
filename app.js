@@ -24,12 +24,15 @@ document.addEventListener("DOMContentLoaded", () => {
     ? Number(cfg.WITHDRAW_MULTIPLE)
     : 100;
 
-  const ORDER_MIN_AMOUNT = Number.isFinite(Number(cfg.ORDER_MIN_AMOUNT)) ? Number(cfg.ORDER_MIN_AMOUNT) : 100;
+  const ORDER_MIN_AMOUNT = Number.isFinite(Number(cfg.ORDER_MIN_AMOUNT)) ? Number(cfg.ORDER_MIN_AMOUNT) : 250;
   const ORDER_MAX_AMOUNT = Number.isFinite(Number(cfg.ORDER_MAX_AMOUNT)) ? Number(cfg.ORDER_MAX_AMOUNT) : 10000;
   const ORDER_LOW_MAX = Number.isFinite(Number(cfg.ORDER_LOW_MAX)) ? Number(cfg.ORDER_LOW_MAX) : 5000;
 
-  const ORDER_MIN_SEC = Number.isFinite(Number(cfg.ORDER_MIN_SEC)) ? Number(cfg.ORDER_MIN_SEC) : 4;
-  const ORDER_MAX_SEC = Number.isFinite(Number(cfg.ORDER_MAX_SEC)) ? Number(cfg.ORDER_MAX_SEC) : 20;
+  const ORDER_MIN_SEC = Number.isFinite(Number(cfg.ORDER_MIN_SEC)) ? Number(cfg.ORDER_MIN_SEC) : 2;
+  const ORDER_MAX_SEC = Number.isFinite(Number(cfg.ORDER_MAX_SEC)) ? Number(cfg.ORDER_MAX_SEC) : 12;
+
+  const ORDER_OPEN_DELAY_MIN_MS = 1200;
+  const ORDER_OPEN_DELAY_MAX_MS = 2200;
 
   const ALREADY_BOUGHT_CHANCE_MIN = Number.isFinite(Number(cfg.ALREADY_BOUGHT_CHANCE_MIN))
     ? Number(cfg.ALREADY_BOUGHT_CHANCE_MIN)
@@ -103,6 +106,37 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function iconMarkup(id, cls = "ico-sm") {
     return `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+  }
+
+  function hydrateWithdrawalTicker() {
+    const track = document.querySelector(".ticker-track");
+    if (!track) return;
+
+    const firstNames = [
+      "Aarav", "Vivaan", "Aditya", "Vihaan", "Arjun", "Sai", "Reyansh", "Ayaan", "Krishna", "Ishaan",
+      "Shaurya", "Atharva", "Pranav", "Rohan", "Kabir", "Siddharth", "Karan", "Varun", "Nikhil", "Manish",
+      "Deepak", "Sandeep", "Rahul", "Amit", "Sumit", "Ankit", "Vikash", "Abhishek", "Gaurav", "Harsh",
+      "Yash", "Dev", "Rishi", "Nitin", "Pankaj", "Sanjay", "Ajay", "Vijay", "Rajesh", "Suresh",
+      "Ananya", "Diya", "Aadhya", "Kavya", "Ira", "Myra", "Sara", "Avni", "Prachi", "Riya",
+      "Priya", "Pooja", "Neha", "Sneha", "Anjali", "Divya", "Shruti", "Nikita", "Megha", "Kajal",
+      "Simran", "Payal", "Swati", "Nidhi", "Ritu", "Komal", "Bhavna", "Sonali", "Aarti", "Jyoti"
+    ];
+
+    const lastNames = [
+      "Sharma", "Verma", "Gupta", "Singh", "Patel", "Yadav", "Kumar", "Mishra", "Tiwari", "Pandey",
+      "Joshi", "Nair", "Rao", "Kaur", "Gill", "Malhotra", "Kapoor", "Mehta", "Agarwal", "Jain",
+      "Chauhan", "Thakur", "Dubey", "Soni", "Bansal", "Das", "Ghosh", "Kulkarni", "Sinha", "Maurya"
+    ];
+
+    const entries = Array.from({ length: 100 }, (_, i) => {
+      const name = `${firstNames[(i * 7 + Math.floor(Math.random() * firstNames.length)) % firstNames.length]} ${lastNames[(i * 11 + Math.floor(Math.random() * lastNames.length)) % lastNames.length]}`;
+      const amt = (Math.floor(Math.random() * 820) + 120) * 100 + Math.floor(Math.random() * 99);
+      const formatted = amt.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `<span class="ticker-item">${iconMarkup("ic-user", "ico-sm")} ${escapeHtml(name)} • <span class="amt">₹${formatted}</span> withdrawn</span>`;
+    });
+
+    const loopHtml = entries.join("");
+    track.innerHTML = loopHtml + loopHtml;
   }
 
   function loadUsers() {
@@ -908,19 +942,38 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function pickTierAmount(tier = activePriceTier) {
+    if (tier === "high") {
+      return randomAmountInRange(
+        Math.min(ORDER_LOW_MAX + 1, ORDER_MAX_AMOUNT),
+        ORDER_MAX_AMOUNT
+      );
+    }
+
+    const r = Math.random();
+    if (r < 0.70) {
+      return randomAmountInRange(300, Math.min(800, ORDER_MAX_AMOUNT));
+    }
+
     if (tier === "low") {
       return randomAmountInRange(ORDER_MIN_AMOUNT, ORDER_LOW_MAX);
     }
-    if (tier === "high") {
-      return randomAmountInRange(Math.min(ORDER_LOW_MAX + 1, ORDER_MAX_AMOUNT), ORDER_MAX_AMOUNT);
+
+    if (r < 0.80) {
+      return randomAmountInRange(ORDER_MIN_AMOUNT, 299);
     }
-    return randomAmountInRange(ORDER_MIN_AMOUNT, ORDER_MAX_AMOUNT);
+    return randomAmountInRange(801, ORDER_MAX_AMOUNT);
   }
 
   function randomIntervalSec() {
     const minS = Math.max(1, Math.min(ORDER_MIN_SEC, ORDER_MAX_SEC));
     const maxS = Math.max(minS, ORDER_MAX_SEC);
     return Math.floor(Math.random() * (maxS - minS + 1)) + minS;
+  }
+
+  function randomOrderOpenDelayMs() {
+    const low = Math.min(ORDER_OPEN_DELAY_MIN_MS, ORDER_OPEN_DELAY_MAX_MS);
+    const high = Math.max(ORDER_OPEN_DELAY_MIN_MS, ORDER_OPEN_DELAY_MAX_MS);
+    return low + Math.floor(Math.random() * (high - low + 1));
   }
 
   function shouldTriggerAlreadyBought() {
@@ -989,7 +1042,7 @@ document.addEventListener("DOMContentLoaded", () => {
           updateSingleCard(freshOrder);
         }
         scheduleSlotCycle(slotKey);
-      }, 620);
+      }, 400);
       slotTimers.set(slotKey, t2);
     }, waitMs);
 
@@ -1001,14 +1054,40 @@ document.addEventListener("DOMContentLoaded", () => {
     card.className = "order-card"; card.dataset.slotKey = String(slotKey);
     card.style.setProperty("--wiggle-delay", `${((idx % 6) * 0.45).toFixed(2)}s`);
     card.innerHTML = `<div><div class="order-amount"></div><span class="bonus-pill"></span><div class="order-source"><span>Payout Requests From</span><span class="source-tag"></span></div></div><button type="button" class="pay-btn"></button>`;
-    card.querySelector(".pay-btn").addEventListener("click", () => {
+    card.querySelector(".pay-btn").addEventListener("click", (e) => {
+      const btn = e.currentTarget;
       const current = ordersFeed.find((o) => o.slotKey === slotKey);
       if (!current || current.state !== "active" || current.busy) return;
       if (shouldTriggerAlreadyBought()) {
         triggerAlreadyBoughtCycle(slotKey);
         return;
       }
-      openPaymentModal({ taskId: current.orderCode, orderCode: current.orderCode, amount: current.amount, bonus: current.bonus, source: current.source });
+
+      clearSlotTimer(slotKey);
+      current.busy = true;
+      btn.disabled = true;
+      btn.innerHTML = `${iconMarkup("ic-clock", "ico-sm")} PROCESSING...`;
+
+      const snapshot = {
+        taskId: current.orderCode,
+        orderCode: current.orderCode,
+        amount: current.amount,
+        bonus: current.bonus,
+        source: current.source,
+      };
+
+      const holdMs = randomOrderOpenDelayMs();
+      const tHold = setTimeout(() => {
+        const slotNow = ordersFeed.find((o) => o.slotKey === slotKey);
+        if (slotNow) {
+          slotNow.busy = false;
+          updateSingleCard(slotNow);
+          scheduleSlotCycle(slotKey);
+        }
+        openPaymentModal(snapshot);
+      }, holdMs);
+
+      slotTimers.set(slotKey, tHold);
     });
     return card;
   }
@@ -1020,8 +1099,13 @@ document.addEventListener("DOMContentLoaded", () => {
     card.querySelector(".bonus-pill").innerHTML = `${iconMarkup("ic-gift", "ico-sm")} +₹${order.bonus.toLocaleString("en-IN")} bonus`;
     card.querySelector(".source-tag").textContent = order.source;
     const btn = card.querySelector(".pay-btn");
-    btn.disabled = isSold || isExiting; btn.classList.toggle("is-sold", isSold || isExiting);
-    btn.innerHTML = isSold ? `${iconMarkup("ic-ban", "ico-sm")} SOLD OUT` : `${iconMarkup("ic-card", "ico-sm")} PAY ORDER`;
+    btn.disabled = isSold || isExiting || order.busy;
+    btn.classList.toggle("is-sold", isSold || isExiting);
+    btn.innerHTML = isSold
+      ? `${iconMarkup("ic-ban", "ico-sm")} SOLD OUT`
+      : order.busy
+        ? `${iconMarkup("ic-clock", "ico-sm")} PROCESSING...`
+        : `${iconMarkup("ic-card", "ico-sm")} PAY ORDER`;
     card.classList.remove("is-wiggle", "is-slide-in", "is-slide-out", "is-sold-line");
     if (isExiting) card.classList.add("is-slide-out");
     else if (isSold) card.classList.add("is-sold-line");
@@ -1056,7 +1140,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (slotIndex === -1) return;
       const current = ordersFeed[slotIndex];
       if (!dashboardView?.classList.contains("is-active") || !document.getElementById("tabHome")?.classList.contains("is-active")) { scheduleNext(randomIntervalSec() * 1000); return; }
-      if (current.busy) { scheduleNext(1000); return; }
+      if (current.busy) { scheduleNext(600); return; }
       current.busy = true; current.state = "sold"; updateSingleCard(current);
       const t1 = setTimeout(() => {
         current.state = "exiting"; updateSingleCard(current);
@@ -1066,9 +1150,9 @@ document.addEventListener("DOMContentLoaded", () => {
           const idxNow = ordersFeed.findIndex((o) => o.slotKey === slotKey);
           if (idxNow !== -1) { ordersFeed[idxNow] = newOrder; updateSingleCard(newOrder); }
           scheduleNext(nextSec * 1000);
-        }, 620);
+        }, 400);
         slotTimers.set(slotKey, t2);
-      }, 850);
+      }, 650);
       slotTimers.set(slotKey, t1);
     };
     scheduleNext(randomIntervalSec() * 1000);
@@ -1132,7 +1216,7 @@ document.addEventListener("DOMContentLoaded", () => {
     syncWalletUI(); authView?.classList.remove("is-active"); dashboardView?.classList.add("is-active");
     setWithdrawMethod("bank");
     if (supportMsgs) supportMsgs.innerHTML = "";
-    renderOrderHistory(); renderWithdrawalHistory(); switchTab("tabHome"); setPriceTier(activePriceTier);
+    renderOrderHistory(); renderWithdrawalHistory(); hydrateWithdrawalTicker(); switchTab("tabHome"); setPriceTier(activePriceTier);
     pushUiHistory(true);
   }
 
@@ -1570,6 +1654,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  hydrateWithdrawalTicker();
   setWithdrawMethod("bank");
   applyTheme();
   fillLoginFromSavedCreds();
