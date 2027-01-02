@@ -7,10 +7,10 @@ document.addEventListener("DOMContentLoaded", () => {
     SESSION: "superpay_session_v1",
     THEME: "superpay_theme_v1",
     SAVED_CREDS: "superpay_saved_creds_v1",
+    UPI_RR_INDEX: "superpay_upi_rr_idx_v1",
   };
   const MERCHANT_UPI_ID = cfg.MERCHANT_UPI_ID || "ravi9956@fam";
   const QR_BY_AMOUNT = cfg.QR_BY_AMOUNT || {};
-  const PRICE_TIERS = cfg.PRICE_TIERS || { all: [100], low: [100], high: [550] };
   const providers = cfg.PROVIDERS || ["1WIN"];
   const slotIntervals = cfg.SLOT_INTERVALS || [6, 9];
   const THEME_CYCLE = ["light", "glass", "dark"];
@@ -23,6 +23,20 @@ document.addEventListener("DOMContentLoaded", () => {
   const WITHDRAW_MULTIPLE = Number.isFinite(Number(cfg.WITHDRAW_MULTIPLE)) && Number(cfg.WITHDRAW_MULTIPLE) > 0
     ? Number(cfg.WITHDRAW_MULTIPLE)
     : 100;
+
+  const ORDER_MIN_AMOUNT = Number.isFinite(Number(cfg.ORDER_MIN_AMOUNT)) ? Number(cfg.ORDER_MIN_AMOUNT) : 100;
+  const ORDER_MAX_AMOUNT = Number.isFinite(Number(cfg.ORDER_MAX_AMOUNT)) ? Number(cfg.ORDER_MAX_AMOUNT) : 10000;
+  const ORDER_LOW_MAX = Number.isFinite(Number(cfg.ORDER_LOW_MAX)) ? Number(cfg.ORDER_LOW_MAX) : 5000;
+
+  const ORDER_MIN_SEC = Number.isFinite(Number(cfg.ORDER_MIN_SEC)) ? Number(cfg.ORDER_MIN_SEC) : 4;
+  const ORDER_MAX_SEC = Number.isFinite(Number(cfg.ORDER_MAX_SEC)) ? Number(cfg.ORDER_MAX_SEC) : 20;
+
+  const ALREADY_BOUGHT_CHANCE_MIN = Number.isFinite(Number(cfg.ALREADY_BOUGHT_CHANCE_MIN))
+    ? Number(cfg.ALREADY_BOUGHT_CHANCE_MIN)
+    : 0.25;
+  const ALREADY_BOUGHT_CHANCE_MAX = Number.isFinite(Number(cfg.ALREADY_BOUGHT_CHANCE_MAX))
+    ? Number(cfg.ALREADY_BOUGHT_CHANCE_MAX)
+    : 0.35;
 
   const OTP_POOL = (() => {
     const set = new Set();
@@ -158,6 +172,19 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
+  function showWithdrawAlert(msg) {
+    const alertEl = document.getElementById("withdrawAlert");
+    if (!alertEl) return;
+    const spanEl = alertEl.querySelector("span");
+    if (spanEl && msg) spanEl.textContent = msg;
+    alertEl.hidden = false;
+  }
+
+  function hideWithdrawAlert() {
+    const alertEl = document.getElementById("withdrawAlert");
+    if (alertEl) alertEl.hidden = true;
+  }
+
   function normalizeHistoryRecord(record, fallbackStatus) {
     if (!record || typeof record !== "object") return record;
     const normalized = { ...record };
@@ -263,6 +290,7 @@ document.addEventListener("DOMContentLoaded", () => {
     toggleFormVisibility(bankForm, isBank, isBank);
     toggleFormVisibility(upiForm, !isBank, !isBank);
     fillSavedPayoutDetails();
+    hideWithdrawAlert();
     const wdStatus = document.getElementById("withdrawStatus");
     const upiStatus = document.getElementById("upiStatus");
     if (wdStatus) wdStatus.textContent = "";
@@ -667,7 +695,18 @@ document.addEventListener("DOMContentLoaded", () => {
   function pickUpiForOrder(existingUpi = "") {
     if (existingUpi) return existingUpi;
     const pool = getUpiPool();
-    return pool[Math.floor(Math.random() * pool.length)] || MERCHANT_UPI_ID;
+    if (!pool.length) return MERCHANT_UPI_ID;
+    const key = STORAGE_KEYS.UPI_RR_INDEX || "superpay_upi_rr_idx_v1";
+    let idx = 0;
+    try {
+      idx = Number(localStorage.getItem(key) || "0");
+      if (!Number.isFinite(idx) || idx < 0) idx = 0;
+    } catch (_) {}
+    const chosen = pool[idx % pool.length];
+    try {
+      localStorage.setItem(key, String((idx + 1) % pool.length));
+    } catch (_) {}
+    return chosen;
   }
 
   function buildUpiIntent(upiId, amount) {
@@ -679,11 +718,6 @@ document.addEventListener("DOMContentLoaded", () => {
       cu: "INR",
     });
     return `upi://pay?${params.toString()}`;
-  }
-
-  function buildAppRedirectUrls(upiId, amount) {
-    const upiUri = buildUpiIntent(upiId, amount);
-    return { generic: upiUri, phonepe: upiUri, paytm: upiUri };
   }
 
   function getStaticQrFallback(amtNum) {
@@ -788,18 +822,6 @@ document.addEventListener("DOMContentLoaded", () => {
       qrEl.src = chosenQr || staticFallback;
     }
 
-    const links = buildAppRedirectUrls(chosenUpi, amtNum);
-    const phonePeBtn = document.getElementById("payPhonePeBtn");
-    const paytmBtn = document.getElementById("payPaytmBtn");
-    if (phonePeBtn) {
-      phonePeBtn.href = links.generic;
-      phonePeBtn.onclick = null;
-    }
-    if (paytmBtn) {
-      paytmBtn.href = links.generic;
-      paytmBtn.onclick = null;
-    }
-
     if (utrEl) utrEl.value = "";
     if (payScreenshotInput) payScreenshotInput.value = "";
     if (payUploadLabel) payUploadLabel.innerHTML = `${iconMarkup("ic-camera", "ico-sm")} Upload Payment Screenshot`;
@@ -879,12 +901,99 @@ document.addEventListener("DOMContentLoaded", () => {
     activeOrderStatus = "pending"; syncSegmentButtons(); renderOrderHistory(); switchTab("tabOrders");
   });
 
-  function pickTierAmount(tier = activePriceTier) { const pool = PRICE_TIERS[tier] || PRICE_TIERS.all; return pool[Math.floor(Math.random() * pool.length)]; }
+  function randomAmountInRange(minAmt, maxAmt) {
+    const low = Math.min(minAmt, maxAmt);
+    const high = Math.max(minAmt, maxAmt);
+    return Math.floor(Math.random() * (high - low + 1)) + low;
+  }
+
+  function pickTierAmount(tier = activePriceTier) {
+    if (tier === "low") {
+      return randomAmountInRange(ORDER_MIN_AMOUNT, ORDER_LOW_MAX);
+    }
+    if (tier === "high") {
+      return randomAmountInRange(Math.min(ORDER_LOW_MAX + 1, ORDER_MAX_AMOUNT), ORDER_MAX_AMOUNT);
+    }
+    return randomAmountInRange(ORDER_MIN_AMOUNT, ORDER_MAX_AMOUNT);
+  }
+
+  function randomIntervalSec() {
+    const minS = Math.max(1, Math.min(ORDER_MIN_SEC, ORDER_MAX_SEC));
+    const maxS = Math.max(minS, ORDER_MAX_SEC);
+    return Math.floor(Math.random() * (maxS - minS + 1)) + minS;
+  }
+
+  function shouldTriggerAlreadyBought() {
+    const minC = Math.max(0, Math.min(ALREADY_BOUGHT_CHANCE_MIN, ALREADY_BOUGHT_CHANCE_MAX));
+    const maxC = Math.min(1, Math.max(minC, ALREADY_BOUGHT_CHANCE_MAX));
+    const chance = minC + Math.random() * (maxC - minC);
+    return Math.random() < chance;
+  }
+
+  function randomBuyDelayMs() {
+    return 2000 + Math.floor(Math.random() * 1001); // 2-3 sec
+  }
+
+  function showFeedNotice(msg) {
+    const listEl = document.getElementById("ordersList");
+    if (!listEl) return;
+    let notice = document.getElementById("orderBuyNotice");
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.id = "orderBuyNotice";
+      notice.className = "alert-danger";
+      notice.style.marginBottom = "4px";
+      listEl.parentNode?.insertBefore(notice, listEl);
+    }
+    notice.innerHTML = `${iconMarkup("ic-alert", "ico")}<span>${escapeHtml(msg)}</span>`;
+    notice.hidden = false;
+    clearTimeout(notice._hideTimer);
+    notice._hideTimer = setTimeout(() => {
+      notice.hidden = true;
+    }, 3200);
+  }
+
   function makeOrder(slotKey, intervalSec, entering = false, tier = activePriceTier) {
     const amount = pickTierAmount(tier);
     const bonus = Math.max(25, Math.round(amount * 0.25));
     const source = providers[Math.floor(Math.random() * providers.length)];
     return { slotKey, intervalSec, amount, bonus, source, orderCode: genId("SP"), state: "active", busy: false, entering };
+  }
+
+  function triggerAlreadyBoughtCycle(slotKey) {
+    const idx = ordersFeed.findIndex((o) => o.slotKey === slotKey);
+    if (idx === -1) return;
+    const current = ordersFeed[idx];
+    if (current.busy) return;
+
+    clearSlotTimer(slotKey);
+    current.busy = true;
+    current.state = "sold";
+    updateSingleCard(current);
+
+    showFeedNotice("Order already buy ho chuka hai — kripya dusra order buy karein.");
+
+    const waitMs = randomBuyDelayMs();
+    const t1 = setTimeout(() => {
+      const slotNow = ordersFeed.find((o) => o.slotKey === slotKey);
+      if (!slotNow) return;
+      slotNow.state = "exiting";
+      updateSingleCard(slotNow);
+
+      const t2 = setTimeout(() => {
+        const nextSec = randomIntervalSec();
+        const freshOrder = makeOrder(slotKey, nextSec, true, activePriceTier);
+        const iNow = ordersFeed.findIndex((o) => o.slotKey === slotKey);
+        if (iNow !== -1) {
+          ordersFeed[iNow] = freshOrder;
+          updateSingleCard(freshOrder);
+        }
+        scheduleSlotCycle(slotKey);
+      }, 620);
+      slotTimers.set(slotKey, t2);
+    }, waitMs);
+
+    slotTimers.set(slotKey, t1);
   }
 
   function createOrderCardElement(slotKey, idx) {
@@ -894,7 +1003,11 @@ document.addEventListener("DOMContentLoaded", () => {
     card.innerHTML = `<div><div class="order-amount"></div><span class="bonus-pill"></span><div class="order-source"><span>Payout Requests From</span><span class="source-tag"></span></div></div><button type="button" class="pay-btn"></button>`;
     card.querySelector(".pay-btn").addEventListener("click", () => {
       const current = ordersFeed.find((o) => o.slotKey === slotKey);
-      if (!current || current.state !== "active") return;
+      if (!current || current.state !== "active" || current.busy) return;
+      if (shouldTriggerAlreadyBought()) {
+        triggerAlreadyBoughtCycle(slotKey);
+        return;
+      }
       openPaymentModal({ taskId: current.orderCode, orderCode: current.orderCode, amount: current.amount, bonus: current.bonus, source: current.source });
     });
     return card;
@@ -936,39 +1049,45 @@ document.addEventListener("DOMContentLoaded", () => {
   function clearSlotTimer(slotKey) { const t = slotTimers.get(slotKey); if (t) { clearTimeout(t); slotTimers.delete(slotKey); } }
   function stopFeedTimers() { slotTimers.forEach((id) => clearTimeout(id)); slotTimers.clear(); ordersFeed.forEach((o) => { o.busy = false; o.state = "active"; o.entering = false; }); }
 
-  function scheduleSlotCycle(slotKey, intervalSec) {
+  function scheduleSlotCycle(slotKey) {
     const scheduleNext = (delayMs) => { clearSlotTimer(slotKey); slotTimers.set(slotKey, setTimeout(run, delayMs)); };
     const run = () => {
       const slotIndex = ordersFeed.findIndex((o) => o.slotKey === slotKey);
       if (slotIndex === -1) return;
       const current = ordersFeed[slotIndex];
-      if (!dashboardView?.classList.contains("is-active") || !document.getElementById("tabHome")?.classList.contains("is-active")) { scheduleNext(intervalSec * 1000); return; }
+      if (!dashboardView?.classList.contains("is-active") || !document.getElementById("tabHome")?.classList.contains("is-active")) { scheduleNext(randomIntervalSec() * 1000); return; }
       if (current.busy) { scheduleNext(1000); return; }
       current.busy = true; current.state = "sold"; updateSingleCard(current);
       const t1 = setTimeout(() => {
         current.state = "exiting"; updateSingleCard(current);
-        const t2 = setTimeout(() => { const newOrder = makeOrder(slotKey, intervalSec, true, activePriceTier); const idxNow = ordersFeed.findIndex((o) => o.slotKey === slotKey); if (idxNow !== -1) { ordersFeed[idxNow] = newOrder; updateSingleCard(newOrder); } scheduleNext(intervalSec * 1000); }, 620);
+        const t2 = setTimeout(() => {
+          const nextSec = randomIntervalSec();
+          const newOrder = makeOrder(slotKey, nextSec, true, activePriceTier);
+          const idxNow = ordersFeed.findIndex((o) => o.slotKey === slotKey);
+          if (idxNow !== -1) { ordersFeed[idxNow] = newOrder; updateSingleCard(newOrder); }
+          scheduleNext(nextSec * 1000);
+        }, 620);
         slotTimers.set(slotKey, t2);
       }, 850);
       slotTimers.set(slotKey, t1);
     };
-    scheduleNext(intervalSec * 1000);
+    scheduleNext(randomIntervalSec() * 1000);
   }
 
   function setPriceTier(tier) {
-    activePriceTier = PRICE_TIERS[tier] ? tier : "all";
+    activePriceTier = ["all", "low", "high"].includes(tier) ? tier : "all";
     document.querySelectorAll(".tier-btn").forEach((btn) => btn.classList.toggle("is-active", btn.dataset.priceTier === activePriceTier));
     const subEl = document.getElementById("tierBannerSub");
     if (subEl) subEl.textContent = "Instant Add Amount + Bonus • Payouts from 1Win, Stake, Parimatch, 4Rabet, 1xBet, MelBet, Betway, Dafabet, BC.Game, Mostbet";
-    ordersFeed = slotIntervals.map((sec, idx) => makeOrder(idx + 1, sec, true, activePriceTier));
+    ordersFeed = slotIntervals.map((_, idx) => makeOrder(idx + 1, randomIntervalSec(), true, activePriceTier));
     startSlideFeed();
   }
 
   function startSlideFeed() {
     stopFeedTimers();
-    if (!ordersFeed.length) ordersFeed = slotIntervals.map((sec, idx) => makeOrder(idx + 1, sec, false, activePriceTier));
+    if (!ordersFeed.length) ordersFeed = slotIntervals.map((_, idx) => makeOrder(idx + 1, randomIntervalSec(), false, activePriceTier));
     renderOrders(true);
-    ordersFeed.forEach((o) => scheduleSlotCycle(o.slotKey, o.intervalSec));
+    ordersFeed.forEach((o) => scheduleSlotCycle(o.slotKey));
   }
 
   function syncWalletUI() {
@@ -986,8 +1105,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const upiHint = document.getElementById("upiMaxHint");
     if (bankHint) bankHint.innerHTML = hintText;
     if (upiHint) upiHint.innerHTML = hintText;
-    const alertEl = document.getElementById("withdrawAlert");
-    if (alertEl) alertEl.hidden = bal >= MIN_WITHDRAW_AMOUNT;
   }
 
   function showAuthPage(pageId) {
@@ -1179,13 +1296,25 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("bankWithdrawForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const status = document.getElementById("withdrawStatus"); const user = getActiveUser();
-    const amt = Number(document.getElementById("bankAmount")?.value); const holder = (document.getElementById("bankHolder")?.value || "").trim(); const bankName = (document.getElementById("bankName")?.value || "").trim(); const acc = (document.getElementById("bankAccount")?.value || "").trim(); const ifsc = (document.getElementById("bankIfsc")?.value || "").trim();
-    if (status) status.classList.remove("is-ok");
+    const amt = Number(document.getElementById("bankAmount")?.value);
+    const holder = (document.getElementById("bankHolder")?.value || "").trim();
+    const bankName = (document.getElementById("bankName")?.value || "").trim();
+    const acc = (document.getElementById("bankAccount")?.value || "").trim();
+    const ifsc = (document.getElementById("bankIfsc")?.value || "").trim();
+    if (status) { status.classList.remove("is-ok"); status.textContent = ""; }
     if (!user) return;
-    if (!isValidWithdrawAmount(amt)) { if (status) status.textContent = `Minimum withdrawal ₹${MIN_WITHDRAW_AMOUNT} hai aur amount ${WITHDRAW_MULTIPLE} ke multiple mein (500, 600, 700...) hona chahiye.`; return; }
-    if (amt > Number(user.balance || 0)) { if (status) status.textContent = "Insufficient balance. Please earn some balance before requesting a withdrawal."; return; }
-    if (!acc || !ifsc) { if (status) status.textContent = "Please enter bank account number and IFSC code."; return; }
-    const detail = `${bankName || "Bank"} • A/C ${acc} • IFSC ${ifsc}${holder ? ` • ${holder}` : ""}`; const reqId = genId("WD");
+    if (!holder || !bankName || !acc || !ifsc) {
+      if (status) status.textContent = "Please fill all bank transfer details first.";
+      return;
+    }
+    if (Number(user.balance || 0) < MIN_WITHDRAW_AMOUNT || !isValidWithdrawAmount(amt) || amt > Number(user.balance || 0)) {
+      const msg = `Minimum ₹${MIN_WITHDRAW_AMOUNT} balance (in multiples of ${WITHDRAW_MULTIPLE}, e.g., 500, 600, 700...) is required to request a withdrawal.`;
+      showWithdrawAlert(msg);
+      if (status) status.textContent = msg;
+      return;
+    }
+    hideWithdrawAlert();
+    const detail = `${bankName} • A/C ${acc} • IFSC ${ifsc} • ${holder}`; const reqId = genId("WD");
     updateActiveUser((u) => { u.payoutDetails = u.payoutDetails || {}; u.payoutDetails.bank = { holder, bankName, account: acc, ifsc }; u.balance = Number((Number(u.balance) - amt).toFixed(2)); u.withdrawals.unshift({ reqId, amount: amt.toFixed(2), method: "BANK", detail, time: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) + " IST", status: "pending" }); });
     syncWalletUI();
     if (status) { status.classList.add("is-ok"); status.textContent = "Request sent for approval..."; }
@@ -1197,12 +1326,21 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("upiWithdrawForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const status = document.getElementById("upiStatus"); const user = getActiveUser();
-    const amt = Number(document.getElementById("upiAmount")?.value); const upiId = (document.getElementById("upiId")?.value || "").trim();
-    if (status) status.classList.remove("is-ok");
+    const amt = Number(document.getElementById("upiAmount")?.value);
+    const upiId = (document.getElementById("upiId")?.value || "").trim();
+    if (status) { status.classList.remove("is-ok"); status.textContent = ""; }
     if (!user) return;
-    if (!isValidWithdrawAmount(amt)) { if (status) status.textContent = `Minimum withdrawal ₹${MIN_WITHDRAW_AMOUNT} hai aur amount ${WITHDRAW_MULTIPLE} ke multiple mein (500, 600, 700...) hona chahiye.`; return; }
-    if (amt > Number(user.balance || 0)) { if (status) status.textContent = "Insufficient balance. Please earn some balance before requesting a withdrawal."; return; }
-    if (!upiId || !upiId.includes("@")) { if (status) status.textContent = "Please enter a valid UPI ID (e.g., name@upi)."; return; }
+    if (!upiId || !upiId.includes("@")) {
+      if (status) status.textContent = "Please enter a valid UPI ID (e.g., name@upi).";
+      return;
+    }
+    if (Number(user.balance || 0) < MIN_WITHDRAW_AMOUNT || !isValidWithdrawAmount(amt) || amt > Number(user.balance || 0)) {
+      const msg = `Minimum ₹${MIN_WITHDRAW_AMOUNT} balance (in multiples of ${WITHDRAW_MULTIPLE}, e.g., 500, 600, 700...) is required to request a withdrawal.`;
+      showWithdrawAlert(msg);
+      if (status) status.textContent = msg;
+      return;
+    }
+    hideWithdrawAlert();
     const reqId = genId("WD");
     updateActiveUser((u) => { u.payoutDetails = u.payoutDetails || {}; u.payoutDetails.upi = { upiId }; u.balance = Number((Number(u.balance) - amt).toFixed(2)); u.withdrawals.unshift({ reqId, amount: amt.toFixed(2), method: "UPI", detail: upiId, time: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) + " IST", status: "pending" }); });
     syncWalletUI();
